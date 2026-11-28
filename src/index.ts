@@ -318,7 +318,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             entityType: {
               type: 'string',
-              enum: ['individual', 's_corp', 'c_corp', 'partnership', 'llc', 'non_profit', 'trust_estate'],
+              enum: ['individual', 's_corp', 'c_corp', 'partnership', 'trust', 'schedule_c', 'other', 'llc', 'non_profit', 'trust_estate', 'ec_persona_natural', 'ec_persona_natural_obligada', 'ec_rimpe', 'ec_sa', 'ec_cia_ltda', 'ec_sas', 'ec_sin_fines_lucro'],
               description: 'Filter by tax entity classification',
             },
             status: {
@@ -381,7 +381,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             entityType: {
               type: 'string',
-              enum: ['individual', 's_corp', 'c_corp', 'partnership', 'llc', 'non_profit', 'trust_estate'],
+              enum: ['individual', 's_corp', 'c_corp', 'partnership', 'trust', 'schedule_c', 'other', 'llc', 'non_profit', 'trust_estate', 'ec_persona_natural', 'ec_persona_natural_obligada', 'ec_rimpe', 'ec_sa', 'ec_cia_ltda', 'ec_sas', 'ec_sin_fines_lucro'],
               description: 'Tax entity classification (e.g. "individual" for 1040, "s_corp" for 1120-S, "c_corp" for 1120, "partnership" for 1065)',
             },
             status: {
@@ -421,7 +421,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             taxSoftwareId: {
               type: 'string',
-              description: 'Drake, UltraTax, or CCH Axcess client ID',
+              description: 'Tax software client ID (e.g. Drake, UltraTax, CCH Axcess; in Ecuador, DIMM / SRI en Línea)',
             },
             portalLocale: {
               type: 'string',
@@ -431,7 +431,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             maskedId: {
               type: 'string',
-              description: 'Masked tax ID / SSN / EIN (last 4 digits only, e.g. "1234" or "***-**-1234")',
+              description: 'Tax ID, stored masked to the last 4 digits: U.S. SSN / EIN ("1234", "***-**-1234") or Ecuador RUC / cédula (10 to 13 digits, stored as "*********0001"). Full numbers are never stored.',
             },
             linkedContacts: {
               type: 'array',
@@ -485,9 +485,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                   email: { type: 'string', description: 'Client email address' },
                   phone: { type: 'string', description: 'Client phone number' },
                   company: { type: 'string', description: 'Company or business entity name' },
-                  entityType: { type: 'string', description: 'Tax entity type (e.g. "individual", "s_corp", "c_corp", "partnership", "llc")' },
+                  entityType: { type: 'string', description: 'Tax entity type (e.g. "individual", "s_corp", "c_corp", "partnership", "llc"; Ecuador: "ec_persona_natural", "ec_sa", "ec_cia_ltda", "ec_sas")' },
                   status: { type: 'string', description: 'Lifecycle status ("active", "extension", "lead", "inactive")' },
-                  maskedId: { type: 'string', description: 'SSN/EIN masked tax ID (e.g. "***-**-1234")' },
+                  maskedId: { type: 'string', description: 'Masked tax ID: SSN/EIN ("***-**-1234") or Ecuador RUC / cédula ("*********0001")' },
                   stateOfFiling: { type: 'string', description: 'Filing state (e.g. "FL", "NY")' },
                   taxYear: { type: 'string', description: 'Tax year (e.g. "2026")' },
                   tags: { type: 'array', items: { type: 'string' }, description: 'Tags' },
