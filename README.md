@@ -23,6 +23,21 @@ Connect Drop Spot directly to **Claude Desktop**, **Cursor AI**, or **Google Ant
 
 ---
 
+## 📱 No install: hosted connector for Claude and ChatGPT
+
+Using **Claude** (web, desktop or mobile) or **ChatGPT**? You don't need this package or an API key. Add a custom connector with this URL, sign in to Drop Spot and click **Allow**:
+
+```text
+https://portal.godropspot.com/mcp
+```
+
+- **Claude:** Settings → Connectors → Add custom connector. It then works in the Claude mobile app too.
+- **ChatGPT:** Settings → Apps & Connectors → Advanced settings → Developer mode → Create, with OAuth authentication.
+
+Step-by-step instructions are in Drop Spot under **Settings → Developer API**. Only workspace owners and admins can approve a connection. Use the package below for Claude Desktop config files, Cursor, Antigravity and other stdio clients.
+
+---
+
 ## ⚡ Quickstart
 
 ### 1. Get your Drop Spot API Key
