@@ -101,14 +101,111 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
     ...options.headers,
   };
 
-  const response = await fetch(url, { ...options, headers });
-  const data = (await response.json()) as any;
+  let response: Response;
+  try {
+    // A hung API call must never hang the tool forever.
+    response = await fetch(url, { ...options, headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  } catch (err: any) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new Error(`Drop Spot API did not respond within ${REQUEST_TIMEOUT_MS / 1000} seconds. Please try again.`);
+    }
+    throw new Error(`Could not reach the Drop Spot API: ${err?.message || String(err)}`);
+  }
+
+  // Read the body as text first: a proxy, WAF or 502 can answer with HTML instead of JSON.
+  const raw = await response.text();
+  let data: any = null;
+  const isJson = (response.headers.get('content-type') || '').includes('application/json');
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = null;
+    }
+  }
 
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error('Drop Spot rate limit reached. Wait a minute and try again.');
+    }
     throw new Error(data?.error || `API request failed with HTTP ${response.status}`);
+  }
+  if (data === null) {
+    throw new Error(
+      `Drop Spot API returned an unexpected ${isJson ? 'empty' : 'non-JSON'} response (HTTP ${response.status}).`
+    );
   }
 
   return data as T;
+}
+
+// ----------------------------------------------------------------------------
+// Input validation. Tool arguments come from an AI agent that may have read
+// prompt-injected text, so cap sizes and check formats before calling the API.
+// ----------------------------------------------------------------------------
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_TEXT = 2_000;
+const MAX_SHORT_TEXT = 300;
+const MAX_ARRAY = 200;
+const MAX_JSON_BODY = 256 * 1024;
+const MAX_CSV_BODY = 2 * 1024 * 1024;
+const EMAIL_RE = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
+
+/** Optional string, trimmed, at most `max` characters. */
+function optString(value: unknown, label: string, max = MAX_SHORT_TEXT): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`${label} must be text.`);
+  const s = String(value).trim();
+  if (s.length > max) throw new Error(`${label} is too long (max ${max} characters).`);
+  return s || undefined;
+}
+
+function reqString(value: unknown, label: string, max = MAX_SHORT_TEXT): string {
+  const s = optString(value, label, max);
+  if (!s) throw new Error(`${label} is required.`);
+  return s;
+}
+
+function optEmail(value: unknown, label: string): string | undefined {
+  const s = optString(value, label, 320);
+  if (s && !EMAIL_RE.test(s)) throw new Error(`${label} is not a valid email address.`);
+  return s;
+}
+
+function optIsoDate(value: unknown, label: string): string | undefined {
+  const s = optString(value, label, 40);
+  if (s && (!/^\d{4}-\d{2}-\d{2}/.test(s) || Number.isNaN(Date.parse(s)))) {
+    throw new Error(`${label} must be an ISO 8601 date, e.g. 2026-04-15.`);
+  }
+  return s;
+}
+
+function optEnum<T extends string>(value: unknown, label: string, allowed: readonly T[]): T | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (!allowed.includes(value as T)) throw new Error(`${label} must be one of: ${allowed.join(', ')}.`);
+  return value as T;
+}
+
+function optArray(value: unknown, label: string, max = MAX_ARRAY): unknown[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw new Error(`${label} must be a list.`);
+  if (value.length > max) throw new Error(`${label} has too many entries (max ${max}).`);
+  return value;
+}
+
+/** List page size: integer 1-100. */
+function limitParam(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) throw new Error('limit must be a number between 1 and 100.');
+  return String(Math.min(100, Math.max(1, n)));
+}
+
+/** Serializes a request body, refusing oversized payloads. */
+function jsonBody(payload: unknown, max = MAX_JSON_BODY): string {
+  const body = JSON.stringify(payload);
+  if (body.length > max) throw new Error(`Request is too large (max ${Math.round(max / 1024)} KB).`);
+  return body;
 }
 
 const server = new Server(
@@ -656,22 +753,25 @@ async function handleToolCall(request: any): Promise<any> {
   try {
     switch (name) {
       case 'create_intake_request': {
+        const portalLocale = optEnum(args?.portalLocale, 'portalLocale', ['en', 'es'] as const);
         const payload = {
-          clientName: args?.clientName,
-          clientEmail: args?.clientEmail,
-          clientPhone: args?.clientPhone,
-          title: args?.title,
-          dueAt: args?.dueAt,
+          clientName: optString(args?.clientName, 'clientName'),
+          clientEmail: optEmail(args?.clientEmail, 'clientEmail'),
+          clientPhone: optString(args?.clientPhone, 'clientPhone', 40),
+          title: optString(args?.title, 'title'),
+          dueAt: optIsoDate(args?.dueAt, 'dueAt'),
           sendInvitationEmail: args?.sendInvitationEmail ?? true,
           requireEmailVerification: args?.requireEmailVerification ?? false,
-          items: args?.items,
-          ...(args?.assignedTo ? { assignedTo: String(args.assignedTo) } : {}),
-          ...(args?.reviewer ? { reviewer: String(args.reviewer) } : {}),
+          items: optArray(args?.items, 'items'),
+          // Spanish portals: this was declared in the tool schema but never sent (audit C4).
+          ...(portalLocale ? { portalLocale } : {}),
+          ...(args?.assignedTo ? { assignedTo: optString(args.assignedTo, 'assignedTo', 320) } : {}),
+          ...(args?.reviewer ? { reviewer: optString(args.reviewer, 'reviewer', 320) } : {}),
         };
 
         const res = await apiRequest<any>('/requests', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: jsonBody(payload),
         });
 
         return {
@@ -696,10 +796,14 @@ async function handleToolCall(request: any): Promise<any> {
 
       case 'list_intake_requests': {
         const params = new URLSearchParams();
-        if (args?.status) params.set('status', String(args.status));
-        if (args?.clientEmail) params.set('client_email', String(args.clientEmail));
-        if (args?.assignedTo) params.set('assigned_to', String(args.assignedTo));
-        if (args?.limit) params.set('limit', String(args.limit));
+        const status = optEnum(args?.status, 'status', ['in_process', 'completed', 'canceled'] as const);
+        if (status) params.set('status', status);
+        const clientEmail = optString(args?.clientEmail, 'clientEmail', 320);
+        if (clientEmail) params.set('client_email', clientEmail);
+        const assignedTo = optString(args?.assignedTo, 'assignedTo', 320);
+        if (assignedTo) params.set('assigned_to', assignedTo);
+        const limit = limitParam(args?.limit);
+        if (limit) params.set('limit', limit);
 
         const res = await apiRequest<any>(`/requests?${params.toString()}`);
         const requests = res.data || [];
@@ -778,8 +882,8 @@ async function handleToolCall(request: any): Promise<any> {
       case 'assign_request': {
         const requestId = pathId(args?.requestId, 'requestId');
         const body: Record<string, string | null> = {};
-        if (args && Object.prototype.hasOwnProperty.call(args, 'assignedTo')) body.assignedTo = args.assignedTo ? String(args.assignedTo) : null;
-        if (args && Object.prototype.hasOwnProperty.call(args, 'reviewer')) body.reviewer = args.reviewer ? String(args.reviewer) : null;
+        if (args && Object.prototype.hasOwnProperty.call(args, 'assignedTo')) body.assignedTo = optString(args.assignedTo, 'assignedTo', 320) ?? null;
+        if (args && Object.prototype.hasOwnProperty.call(args, 'reviewer')) body.reviewer = optString(args.reviewer, 'reviewer', 320) ?? null;
         if (Object.keys(body).length === 0) throw new Error('Provide assignedTo and/or reviewer.');
         const res = await apiRequest<any>(`/requests/${requestId}/assign`, { method: 'PATCH', body: JSON.stringify(body) });
         return {
@@ -801,11 +905,11 @@ async function handleToolCall(request: any): Promise<any> {
         if (decision !== 'approve' && decision !== 'reject') {
           throw new Error('decision must be "approve" or "reject".');
         }
-        const rejectionNote = args?.rejectionNote ? String(args.rejectionNote) : undefined;
+        const rejectionNote = optString(args?.rejectionNote, 'rejectionNote', MAX_TEXT);
 
         const res = await apiRequest<any>(`/items/${itemId}/review`, {
           method: 'POST',
-          body: JSON.stringify({ decision, rejectionNote }),
+          body: jsonBody({ decision, rejectionNote }),
         });
 
         const icon = decision === 'approve' ? '✅' : '❌';
@@ -846,10 +950,14 @@ async function handleToolCall(request: any): Promise<any> {
       // CLIENT HANDLERS
       case 'list_clients': {
         const params = new URLSearchParams();
-        if (args?.search) params.set('search', String(args?.search));
-        if (args?.limit) params.set('limit', String(args?.limit));
-        if (args?.entityType) params.set('entityType', String(args?.entityType));
-        if (args?.status) params.set('status', String(args?.status));
+        const search = optString(args?.search, 'search', 100);
+        if (search) params.set('search', search);
+        const limit = limitParam(args?.limit);
+        if (limit) params.set('limit', limit);
+        const entityType = optString(args?.entityType, 'entityType', 40);
+        if (entityType) params.set('entityType', entityType);
+        const status = optString(args?.status, 'status', 40);
+        if (status) params.set('status', status);
 
         const res = await apiRequest<any>(`/clients?${params.toString()}`);
         let clients = res.data || [];
@@ -930,29 +1038,32 @@ async function handleToolCall(request: any): Promise<any> {
       }
 
       case 'create_or_update_client': {
+        const portalLocale = optEnum(args?.portalLocale, 'portalLocale', ['en', 'es'] as const);
         const payload = {
-          name: args?.name,
-          email: args?.email,
-          phone: args?.phone,
-          company: args?.company,
-          notes: args?.notes,
-          entityType: args?.entityType,
-          status: args?.status,
-          fiscalYearEnd: args?.fiscalYearEnd,
-          filingCadence: args?.filingCadence,
-          stateOfFiling: args?.stateOfFiling,
-          taxYear: args?.taxYear,
-          tags: args?.tags,
-          pinnedNote: args?.pinnedNote,
-          qboId: args?.qboId,
-          taxSoftwareId: args?.taxSoftwareId,
-          maskedId: args?.maskedId,
-          linkedContacts: args?.linkedContacts,
+          name: optString(args?.name, 'name'),
+          email: optEmail(args?.email, 'email'),
+          phone: optString(args?.phone, 'phone', 40),
+          company: optString(args?.company, 'company'),
+          notes: optString(args?.notes, 'notes', MAX_TEXT * 5),
+          entityType: optString(args?.entityType, 'entityType', 40),
+          status: optString(args?.status, 'status', 40),
+          fiscalYearEnd: optString(args?.fiscalYearEnd, 'fiscalYearEnd', 20),
+          filingCadence: optString(args?.filingCadence, 'filingCadence', 20),
+          stateOfFiling: optString(args?.stateOfFiling, 'stateOfFiling', 60),
+          taxYear: optString(args?.taxYear, 'taxYear', 10),
+          tags: optArray(args?.tags, 'tags', 50),
+          pinnedNote: optString(args?.pinnedNote, 'pinnedNote', MAX_TEXT),
+          qboId: optString(args?.qboId, 'qboId', 100),
+          taxSoftwareId: optString(args?.taxSoftwareId, 'taxSoftwareId', 100),
+          maskedId: optString(args?.maskedId, 'maskedId', 40),
+          linkedContacts: optArray(args?.linkedContacts, 'linkedContacts', 50),
+          // Declared in the tool schema but never sent before.
+          ...(portalLocale ? { portalLocale } : {}),
         };
 
         const res = await apiRequest<any>('/clients', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: jsonBody(payload),
         });
 
         const c = res.data;
@@ -999,13 +1110,18 @@ async function handleToolCall(request: any): Promise<any> {
 
       case 'import_clients_csv': {
         const payload: Record<string, any> = {};
-        if (args?.csvText) payload.csv = args.csvText;
-        if (args?.clients) payload.clients = args.clients;
-        if (args?.columnOverrides) payload.columnOverrides = args.columnOverrides;
+        if (args?.csvText) payload.csv = optString(args.csvText, 'csvText', MAX_CSV_BODY);
+        if (args?.clients) payload.clients = optArray(args.clients, 'clients', 5000);
+        if (args?.columnOverrides) {
+          if (typeof args.columnOverrides !== 'object' || Array.isArray(args.columnOverrides)) {
+            throw new Error('columnOverrides must be an object mapping columns to fields.');
+          }
+          payload.columnOverrides = args.columnOverrides;
+        }
 
         const res = await apiRequest<any>('/clients/import', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: jsonBody(payload, MAX_CSV_BODY),
         });
 
         const previewList = (res.clients || [])
@@ -1029,8 +1145,10 @@ async function handleToolCall(request: any): Promise<any> {
       case 'export_clients_csv': {
         const params = new URLSearchParams();
         params.set('format', 'json');
-        if (args?.tag) params.set('tag', String(args.tag));
-        if (args?.status) params.set('status', String(args.status));
+        const tag = optString(args?.tag, 'tag', 100);
+        if (tag) params.set('tag', tag);
+        const status = optString(args?.status, 'status', 40);
+        if (status) params.set('status', status);
 
         const res = await apiRequest<any>(`/clients/export?${params.toString()}`);
 
@@ -1108,15 +1226,15 @@ async function handleToolCall(request: any): Promise<any> {
 
       case 'create_template': {
         const payload = {
-          name: args?.name,
-          description: args?.description,
+          name: reqString(args?.name, 'name'),
+          description: optString(args?.description, 'description', MAX_TEXT),
           isShared: args?.isShared ?? true,
-          items: args?.items,
+          items: optArray(args?.items, 'items'),
         };
 
         const res = await apiRequest<any>('/templates', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: jsonBody(payload),
         });
 
         const t = res.data;
@@ -1137,13 +1255,13 @@ async function handleToolCall(request: any): Promise<any> {
       case 'update_template': {
         const templateId = pathId(args?.templateId, 'templateId');
         const payload: Record<string, any> = {};
-        if (args?.name !== undefined) payload.name = args.name;
-        if (args?.description !== undefined) payload.description = args.description;
-        if (args?.items !== undefined) payload.items = args.items;
+        if (args?.name !== undefined) payload.name = reqString(args.name, 'name');
+        if (args?.description !== undefined) payload.description = optString(args.description, 'description', MAX_TEXT) ?? '';
+        if (args?.items !== undefined) payload.items = optArray(args.items, 'items');
 
         const res = await apiRequest<any>(`/templates/${templateId}`, {
           method: 'PATCH',
-          body: JSON.stringify(payload),
+          body: jsonBody(payload),
         });
 
         const t = res.data;
