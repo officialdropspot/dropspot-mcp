@@ -160,6 +160,15 @@ function optString(value: unknown, label: string, max = MAX_SHORT_TEXT): string 
   return s || undefined;
 }
 
+/**
+ * Like optString, but an empty string (or null) is kept as '' so an update can clear the field:
+ * the API clears a client field only when it receives ''.
+ */
+function clearableString(value: unknown, label: string, max = MAX_SHORT_TEXT): string | undefined {
+  if (value === '' || value === null) return '';
+  return optString(value, label, max);
+}
+
 function reqString(value: unknown, label: string, max = MAX_SHORT_TEXT): string {
   const s = optString(value, label, max);
   if (!s) throw new Error(`${label} is required.`);
@@ -1042,20 +1051,20 @@ async function handleToolCall(request: any): Promise<any> {
         const payload = {
           name: optString(args?.name, 'name'),
           email: optEmail(args?.email, 'email'),
-          phone: optString(args?.phone, 'phone', 40),
-          company: optString(args?.company, 'company'),
-          notes: optString(args?.notes, 'notes', MAX_TEXT * 5),
+          phone: clearableString(args?.phone, 'phone', 40),
+          company: clearableString(args?.company, 'company'),
+          notes: clearableString(args?.notes, 'notes', MAX_TEXT * 5),
           entityType: optString(args?.entityType, 'entityType', 40),
           status: optString(args?.status, 'status', 40),
-          fiscalYearEnd: optString(args?.fiscalYearEnd, 'fiscalYearEnd', 20),
+          fiscalYearEnd: clearableString(args?.fiscalYearEnd, 'fiscalYearEnd', 20),
           filingCadence: optString(args?.filingCadence, 'filingCadence', 20),
-          stateOfFiling: optString(args?.stateOfFiling, 'stateOfFiling', 60),
-          taxYear: optString(args?.taxYear, 'taxYear', 10),
+          stateOfFiling: clearableString(args?.stateOfFiling, 'stateOfFiling', 60),
+          taxYear: clearableString(args?.taxYear, 'taxYear', 10),
           tags: optArray(args?.tags, 'tags', 50),
-          pinnedNote: optString(args?.pinnedNote, 'pinnedNote', MAX_TEXT),
-          qboId: optString(args?.qboId, 'qboId', 100),
-          taxSoftwareId: optString(args?.taxSoftwareId, 'taxSoftwareId', 100),
-          maskedId: optString(args?.maskedId, 'maskedId', 40),
+          pinnedNote: clearableString(args?.pinnedNote, 'pinnedNote', MAX_TEXT),
+          qboId: clearableString(args?.qboId, 'qboId', 100),
+          taxSoftwareId: clearableString(args?.taxSoftwareId, 'taxSoftwareId', 100),
+          maskedId: clearableString(args?.maskedId, 'maskedId', 40),
           linkedContacts: optArray(args?.linkedContacts, 'linkedContacts', 50),
           // Declared in the tool schema but never sent before.
           ...(portalLocale ? { portalLocale } : {}),

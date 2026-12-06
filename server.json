@@ -8,12 +8,12 @@
     "url": "https://github.com/officialdropspot/dropspot-mcp",
     "source": "github"
   },
-  "version": "1.3.9",
+  "version": "1.3.10",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@dropspot/mcp",
-      "version": "1.3.9",
+      "version": "1.3.10",
       "transport": {
         "type": "stdio"
       },
