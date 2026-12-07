@@ -98,6 +98,7 @@ async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promi
   const headers = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${API_KEY}`,
+    'X-DropSpot-Source': 'mcp',
     ...options.headers,
   };
 
