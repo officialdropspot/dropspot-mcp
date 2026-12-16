@@ -146,27 +146,28 @@ Once connected, your AI gains native understanding of your Drop Spot workspace:
 
 ---
 
-## 🛠️ Available MCP Tools (17 Tools)
+## 🛠️ Available MCP Tools (18 Tools)
 
 | Tool Name | Description |
 | :--- | :--- |
-| `create_intake_request` | Create a new document intake dossier with an itemized checklist. Generates a passwordless magic upload link and optionally emails the client. Supports `portalLocale` (`'en'` \| `'es'`) for English or Spanish client portals/emails (defaults to the client's saved Portal Language, else English) and `requireEmailVerification: true` to require a 6-digit emailed code before the client can view or upload. |
+| `create_intake_request` | Create a new document intake dossier with an itemized checklist. Generates a passwordless magic upload link and optionally emails the client. Supports `portalLocale` (`'en'` \| `'es'`) for English or Spanish client portals/emails (defaults to the client's saved Portal Language, else English) and `requireEmailVerification: true` to require a 6-digit emailed code before the client can view or upload. Each item takes an optional `acceptedFiles` limit: `'pdf'`, `'pdf_images'` (PDF or photos) or `'office'` (Word, Excel or CSV). Optional `portalTheme` (`'editorial'` \| `'studio'` \| `'atelier'`) and `remindersEnabled: false` to turn off automatic reminders. |
 | `list_intake_requests` | List and filter active document requests in the workspace by status or client email. |
 | `get_intake_request` | Retrieve complete details of a specific request, including each checklist item, upload statuses, file metadata, assignee and reviewer. |
 | `list_team_members` | List the firm's team members (id, email, role, out-of-office state) so requests can be assigned to the right person. |
 | `assign_request` | Set a request's assignee and/or reviewer by member id or email (`null` clears). The new owner gets an email. Professional plan and up. |
-| `review_item` | Review an uploaded file: approve it or reject it with custom feedback to prompt the client for a re-upload. |
+| `review_item` | Review an uploaded file: approve it or reject it with custom feedback to prompt the client for a re-upload. Approving never completes the request. |
+| `complete_intake_request` | Mark a request completed once the firm is done with it. Restarts the file retention period and sends the `request.completed` webhook. Safe to repeat. |
 | `get_file_download_link` | Generate a short-lived (5-minute) secure presigned URL to inspect or download an uploaded client file. |
 | `list_clients` | Search and browse your firm's client directory by name, email, company, entity type, status, or tag. |
-| `get_client` | Fetch a client record with full accounting CRM metadata, spouses/linked contacts, tags, and intake history. |
+| `get_client` | Fetch a client record (by ID or exact email) with full accounting CRM metadata, spouses/linked contacts, tags, and intake history. |
 | `create_or_update_client` | Add a new client or update contact & CRM profile (tax entity, FYE, cadence, state, tags, masked ID, pinned notes, linked contacts, and `portalLocale` `'en'` \| `'es'`). |
 | `get_clients_csv_template` | Inspect the official CSV template, header specifications, and format guidelines so AI can mold arbitrary user spreadsheets into clean Drop Spot format. |
-| `import_clients_csv` | Batch import client rosters from raw CSV text (with 50+ synonym headers & cell heuristics) or structured arrays. Deduplicates and merges profiles by email. |
+| `import_clients_csv` | Batch import client rosters from raw CSV text (with 50+ synonym headers & cell heuristics) or structured arrays. Existing clients are matched by email and updated with only the values provided; blank values never clear saved data. |
 | `export_clients_csv` | Export all client profiles as an RFC 4180 compliant CSV string with entity types, filing cadences, and formula injection defenses. |
 | `list_templates` | View your reusable checklist templates (e.g. 1040 Tax Return, KYC, Mortgage Intake). |
 | `get_template` | Inspect a specific checklist template and its default items. |
-| `create_template` | Create a new reusable checklist template with predefined items and categories. |
-| `update_template` | Edit an existing template's name, description, or checklist items. |
+| `create_template` | Create a new reusable checklist template with predefined items, categories and optional `acceptedFiles` limits. `isShared: false` keeps it out of the dashboard. |
+| `update_template` | Edit an existing template's name, description, checklist items, or team visibility (`isShared`). |
 
 ---
 
