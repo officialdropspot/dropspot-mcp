@@ -30,16 +30,38 @@ const ACCEPTED_FILES = {
     'Optional limit on what the client can upload for this item: "pdf" (PDF only), "pdf_images" (PDF or photos), "office" (Word, Excel or CSV). Leave out to accept any file.',
 };
 
+const QUESTION = {
+  type: 'object',
+  description:
+    'Makes this item a question the client answers in the portal instead of a file upload. Leave out for a file item. Clients cannot type an SSN or EIN into an answer: ask for those on an uploaded document.',
+  properties: {
+    type: {
+      type: 'string',
+      enum: ['text', 'yes_no', 'dropdown', 'checkboxes'],
+      description: '"text" (typed answer), "yes_no", "dropdown" (pick one option) or "checkboxes" (pick one or more options)',
+    },
+    multiline: { type: 'boolean', description: 'text only: a larger box for long answers (default: false)' },
+    allowExplanation: { type: 'boolean', description: 'yes_no only: adds an optional explanation box (default: false)' },
+    options: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'dropdown and checkboxes only, required for both: 1 to 50 options of up to 200 characters each',
+    },
+  },
+  required: ['type'],
+};
+
 /** Checklist item shared by create_template and update_template. */
 const TEMPLATE_ITEM = {
   type: 'object',
   properties: {
-    title: { type: 'string', description: 'Name of the required document' },
+    title: { type: 'string', description: 'Name of the required document, or the question to ask' },
     description: { type: 'string', description: 'Instructions for the client' },
     isRequired: { type: 'boolean', description: 'Whether this item is mandatory (default: true)' },
     allowMultiple: { type: 'boolean', description: 'Allow uploading multiple files for this item (default: false)' },
     category: { type: 'string', description: 'Grouping category (e.g. "Tax", "Identification")' },
     acceptedFiles: ACCEPTED_FILES,
+    question: QUESTION,
   },
   required: ['title'],
 };
@@ -87,12 +109,13 @@ export const MCP_TOOLS: McpTool[] = [
           items: {
             type: 'object',
             properties: {
-              title: { type: 'string', description: 'Name of the required document' },
+              title: { type: 'string', description: 'Name of the required document, or the question to ask' },
               description: { type: 'string', description: 'Helpful instructions for the client' },
               isRequired: { type: 'boolean', description: 'Whether this item is mandatory (default: true)' },
               allowMultiple: { type: 'boolean', description: 'Allow uploading multiple files for this item' },
               category: { type: 'string', description: 'Grouping category (e.g. "Tax", "Identification")' },
               acceptedFiles: ACCEPTED_FILES,
+              question: QUESTION,
               scanFormat: {
                 type: 'string',
                 enum: ['document', 'landscape', 'id_card'],
@@ -140,7 +163,7 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: 'get_intake_request',
-    description: 'Retrieve full details for an intake request by ID, including checklist items, upload progress, and file metadata.',
+    description: 'Retrieve full details for an intake request by ID, including checklist items, upload progress, file metadata, and the answers the client sent to question items.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -151,7 +174,7 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: 'review_item',
-    description: 'Approve or reject a document uploaded by a client. If rejected, sends automated feedback asking the client to re-upload. Approving an item never completes the request: call complete_intake_request when the firm is done with it.',
+    description: 'Approve or reject a document uploaded or question answered by a client. If rejected, sends automated feedback asking the client to re-upload or update their answer. Approving an item never completes the request: call complete_intake_request when the firm is done with it.',
     inputSchema: {
       type: 'object',
       properties: {
