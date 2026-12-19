@@ -678,11 +678,35 @@ async function handleToolCall(request: any): Promise<any> {
           }
           payload.columnOverrides = args.columnOverrides;
         }
+        // Always the dashboard's import rules, so every agent import can be undone in Recent imports.
+        payload.source = optString(args?.source, 'source', 40) ?? 'auto';
+        if (args?.dryRun !== undefined) {
+          if (typeof args.dryRun !== 'boolean') throw new Error('dryRun must be true or false.');
+          payload.dryRun = args.dryRun;
+        }
+        const fileName = optString(args?.fileName, 'fileName', 200);
+        if (fileName) payload.fileName = fileName;
 
         const res = await apiRequest<any>('/clients/import', {
           method: 'POST',
           body: jsonBody(payload, MAX_CSV_BODY),
         });
+
+        if (res.dryRun) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text:
+                  `🔎 Dry run, nothing was saved. This import would create ${res.created || 0} new client(s), update ${res.updated || 0} and leave ${res.unchanged || 0} unchanged.\n\n` +
+                  (res.errors?.length
+                    ? `Would not be imported (${res.errors.length}):\n${res.errors.slice(0, 20).map((e: string) => `• ${e}`).join('\n')}\n\n`
+                    : '') +
+                  `Show this to the user and call import_clients_csv again without dryRun to save it.`,
+              },
+            ],
+          };
+        }
 
         const previewList = (res.clients || [])
           .slice(0, 5)
@@ -694,11 +718,12 @@ async function handleToolCall(request: any): Promise<any> {
             {
               type: 'text',
               text:
-                `✅ Successfully imported ${res.imported || 0} client profile(s) into Drop Spot workspace (${res.created || 0} new, ${res.updated || 0} updated).\n\n` +
+                `✅ Successfully imported ${res.imported || 0} client profile(s) into Drop Spot workspace (${res.created || 0} new, ${res.updated || 0} updated, ${res.unchanged || 0} unchanged).\n\n` +
                 (res.errors?.length
                   ? `Not imported (${res.errors.length}):\n${res.errors.slice(0, 20).map((e: string) => `• ${e}`).join('\n')}\n\n`
                   : '') +
                 (previewList ? `Preview of imported clients:\n${previewList}\n\n` : '') +
+                (res.runId ? `The user can undo this import from Clients → Import → Recent imports.\n` : '') +
                 `Clients are now in the directory and ready for 1-click document requests.`,
             },
           ],

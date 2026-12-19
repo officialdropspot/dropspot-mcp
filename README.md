@@ -136,6 +136,7 @@ Once connected, your AI gains native understanding of your Drop Spot workspace:
 - *"Show me our client list and search for Acme Corp."*
 - *"Get the client CSV template and mold this spreadsheet data into Drop Spot format."*
 - *"Import this CSV of 25 clients from TaxDome into our directory."*
+- *"Here's our QuickBooks customer export. Do a dry run first and tell me how many clients are new before you import them."*
 - *"Export our entire client roster to a CSV file."*
 - *"Update Sarah's phone number to (123) 456-7890 and add a note that she is a VIP client."*
 - *"Check if Sarah uploaded her W-2 form yet."*
@@ -162,7 +163,7 @@ Once connected, your AI gains native understanding of your Drop Spot workspace:
 | `get_client` | Fetch a client record (by ID or exact email) with full accounting CRM metadata, spouses/linked contacts, tags, and intake history. |
 | `create_or_update_client` | Add a new client or update contact & CRM profile (tax entity, FYE, cadence, state, tags, masked ID, pinned notes, linked contacts, and `portalLocale` `'en'` \| `'es'`). |
 | `get_clients_csv_template` | Inspect the official CSV template, header specifications, and format guidelines so AI can mold arbitrary user spreadsheets into clean Drop Spot format. |
-| `import_clients_csv` | Batch import client rosters from raw CSV text (with 50+ synonym headers & cell heuristics) or structured arrays. Existing clients are matched by email and updated with only the values provided; blank values never clear saved data. |
+| `import_clients_csv` | Batch import client rosters from raw CSV text (with 50+ synonym headers, cell heuristics and export presets for TaxDome, Drake, Lacerte, UltraTax CS, ProConnect, Canopy, Financial Cents, Karbon and QuickBooks) or structured arrays. Existing clients are matched by the tool's ID, then by email, and updated with only the values provided; blank values never clear saved data. `dryRun: true` previews the counts without saving, and every saved import can be undone from Clients → Import → Recent imports. |
 | `export_clients_csv` | Export all client profiles as an RFC 4180 compliant CSV string with entity types, filing cadences, and formula injection defenses. |
 | `list_templates` | View your reusable checklist templates (e.g. 1040 Tax Return, KYC, Mortgage Intake). |
 | `get_template` | Inspect a specific checklist template and its default items. |

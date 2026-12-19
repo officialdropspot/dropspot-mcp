@@ -344,7 +344,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'import_clients_csv',
     description:
-      'Batch import a client roster into the workspace directory. Accepts raw CSV text (with intelligent auto-mapping across 50+ synonym headers like TaxDome, Drake, QuickBooks, UltraTax, etc.) or an array of client objects. Existing clients are matched by email and updated with only the values provided; blank values never clear saved data.',
+      'Batch import a client roster into the workspace directory. Accepts raw CSV text (with intelligent auto-mapping across 50+ synonym headers and export presets for TaxDome, Drake, Lacerte, UltraTax CS, ProConnect, Canopy, Financial Cents, Karbon and QuickBooks) or an array of client objects. Existing clients are matched by the source tool\'s ID, then by email, and updated with only the values provided; blank values never clear saved data, saved notes are kept and tags are added to. Call it with dryRun: true first to show the user how many clients would be created and updated, then again without dryRun to save. Every saved import appears in Clients → Import → Recent imports, where the user can undo it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -370,6 +370,7 @@ export const MCP_TOOLS: McpTool[] = [
               pinnedNote: { type: 'string', description: 'Internal pinned notes' },
               notes: { type: 'string', description: 'General client notes' },
               portalLocale: { type: 'string', enum: ['en', 'es'], description: 'Portal and email language for the client ("en" or "es"). New clients default to "en"' },
+              externalId: { type: 'string', description: "The client's ID in the source tool (for example a TaxDome account ID), so importing the same list again updates this client instead of adding a new one" },
             },
             required: ['name', 'email'],
           },
@@ -378,6 +379,19 @@ export const MCP_TOOLS: McpTool[] = [
         columnOverrides: {
           type: 'object',
           description: 'Optional mapping of standard fields to custom header names in the CSV',
+        },
+        source: {
+          type: 'string',
+          enum: ['auto', 'csv', 'taxdome', 'drake', 'lacerte', 'ultratax', 'proconnect', 'canopy', 'financial_cents', 'karbon', 'quickbooks'],
+          description: 'Which tool the list was exported from. "auto" (default) picks it from the CSV headers; "csv" is a plain spreadsheet',
+        },
+        dryRun: {
+          type: 'boolean',
+          description: 'true: report how many clients would be created, updated or left unchanged, and save nothing',
+        },
+        fileName: {
+          type: 'string',
+          description: 'Optional name for this import in the Recent imports list (for example the file name)',
         },
       },
     },
