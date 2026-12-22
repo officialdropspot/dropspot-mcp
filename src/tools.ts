@@ -70,12 +70,12 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: 'create_intake_request',
     description:
-      'Create a new Drop Spot client document intake request (dossier). Generates a zero-password magic upload link and optionally emails the client.',
+      'Create a new Drop Spot client document intake request (dossier). Generates a passwordless upload link and optionally emails the client.',
     inputSchema: {
       type: 'object',
       properties: {
         clientName: { type: 'string', description: 'Full name of the client (e.g. "Jane Doe")' },
-        clientEmail: { type: 'string', description: 'Email address of the client where the magic link will be sent' },
+        clientEmail: { type: 'string', description: 'Email address of the client where the link will be sent' },
         clientPhone: { type: 'string', description: 'Optional client phone number' },
         title: { type: 'string', description: 'Title of the intake request (e.g. "2026 Tax Return Documentation")' },
         dueAt: { type: 'string', description: 'ISO 8601 deadline date (optional, defaults to 14 days from now)' },
